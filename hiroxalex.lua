@@ -1,5 +1,5 @@
 --// HIROxALEX // RBXM EXTRACTOR (STUDIO LITE / DELTA MOBILE)
---// Roblox XML v4 Serializer + Time-Slicing + Streaming Write + Script Dump
+--// Roblox XML v4 Serializer + Time-Slicing + Streaming Write + Script Dump + Resizable Panel
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -14,6 +14,10 @@ local CFG = {
     DefaultName = "StudioLite_Map",
     Budget = 0.004,
     FlushBytes = 65536,
+    BaseW = 540,
+    BaseH = 312,
+    MinScale = 0.35,
+    MaxScale = 1.3,
 }
 
 local hasWrite = type(writefile) == "function"
@@ -36,6 +40,7 @@ local STATE = {
 }
 
 local SKIP_CLASSES = { Camera = true, Terrain = true, TouchTransmitter = true }
+local BAD_SRC = "failed to get script bytecode"
 
 local C = {}
 for k, v in pairs({
@@ -117,23 +122,27 @@ local function getCharacterSet()
     return set
 end
 
+local function validSrc(s)
+    return type(s) == "string" and s ~= "" and not string.find(s, BAD_SRC, 1, true)
+end
+
 local function getStudioLiteRawSource(inst)
     local src = safeGet(inst, "Source")
-    if type(src) == "string" and src ~= "" then return src, "Source" end
+    if validSrc(src) then return src, "Source" end
 
     local ok, rawTbl = pcall(function() return rawget(_G, "ACS_RAW_SOURCES") end)
     if ok and type(rawTbl) == "table" then
         local byInst = rawTbl[inst]
-        if type(byInst) == "string" and byInst ~= "" then return byInst, "RAW" end
+        if validSrc(byInst) then return byInst, "RAW" end
         local okPath, path = pcall(function() return inst:GetFullName() end)
-        if okPath and type(rawTbl[path]) == "string" and rawTbl[path] ~= "" then
+        if okPath and validSrc(rawTbl[path]) then
             return rawTbl[path], "RAW"
         end
     end
 
     if type(decompile) == "function" then
         local okD, res = pcall(decompile, inst)
-        if okD and type(res) == "string" and res ~= "" then return res, "decompile" end
+        if okD and validSrc(res) then return res, "decompile" end
     end
     return "", "gagal"
 end
@@ -756,8 +765,8 @@ local Screen = mk("ScreenGui", {
 
 local Main = mk("Frame", {
     Name = "Main",
-    Size = UDim2.new(0, 540, 0, 312),
-    Position = UDim2.new(0.5, -270, 0.5, -156),
+    Size = UDim2.new(0, CFG.BaseW, 0, CFG.BaseH),
+    Position = UDim2.new(0.5, -CFG.BaseW / 2, 0.5, -CFG.BaseH / 2),
     BackgroundColor3 = C.bg, BackgroundTransparency = 0.03,
     BorderSizePixel = 0, Active = true,
 }, Screen)
@@ -769,15 +778,13 @@ mk("UIGradient", {
 }, Main)
 
 local MainScale = mk("UIScale", { Scale = 1 }, Main)
-local function updateScale()
+
+do
     local cam = workspace.CurrentCamera
-    if not cam then return end
-    local vp = cam.ViewportSize
-    MainScale.Scale = math.clamp(math.min(vp.X / 580, vp.Y / 340), 0.55, 1.1)
-end
-updateScale()
-if workspace.CurrentCamera then
-    workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+    if cam then
+        local vp = cam.ViewportSize
+        MainScale.Scale = math.clamp(math.min(vp.X / 580, vp.Y / 340), 0.55, 1.0)
+    end
 end
 
 -- Header
@@ -795,14 +802,21 @@ label(Header, {
     Text = CFG.Title, Font = Enum.Font.GothamBlack, TextSize = 16,
 })
 label(Header, {
-    Size = UDim2.new(0, 260, 0, 14), Position = UDim2.new(0, 50, 0, 25),
+    Size = UDim2.new(0, 240, 0, 14), Position = UDim2.new(0, 50, 0, 25),
     Text = CFG.Sub, TextColor3 = C.sub, TextSize = 9, Font = Enum.Font.GothamBold,
 })
 
+local SizeBtn = mk("TextButton", {
+    Size = UDim2.new(0, 50, 0, 32), Position = UDim2.new(1, -128, 0, 7),
+    BackgroundColor3 = C.card, Text = "100%", TextColor3 = C.text,
+    Font = Enum.Font.GothamBold, TextSize = 10, BorderSizePixel = 0,
+}, Header)
+corner(SizeBtn, 10); stroke(SizeBtn)
+
 local MinBtn = mk("TextButton", {
-    Size = UDim2.new(0, 32, 0, 32), Position = UDim2.new(1, -78, 0, 7),
+    Size = UDim2.new(0, 32, 0, 32), Position = UDim2.new(1, -74, 0, 7),
     BackgroundColor3 = C.card, Text = "–", TextColor3 = C.text,
-    Font = Enum.Font.GothamBold, TextSize = 16, BorderSizePixel = 0, AutoButtonColor = true,
+    Font = Enum.Font.GothamBold, TextSize = 16, BorderSizePixel = 0,
 }, Header)
 corner(MinBtn, 10); stroke(MinBtn)
 local CloseBtn = mk("TextButton", {
@@ -811,6 +825,25 @@ local CloseBtn = mk("TextButton", {
     Font = Enum.Font.GothamBold, TextSize = 12, BorderSizePixel = 0,
 }, Header)
 corner(CloseBtn, 10); stroke(CloseBtn)
+
+-- Atur ukuran panel
+local function setUserScale(s)
+    s = math.clamp(s, CFG.MinScale, CFG.MaxScale)
+    MainScale.Scale = s
+    SizeBtn.Text = string.format("%d%%", math.floor(s * 100 + 0.5))
+end
+setUserScale(MainScale.Scale)
+
+local presets = { 0.5, 0.75, 1.0 }
+SizeBtn.MouseButton1Click:Connect(function()
+    local cur = MainScale.Scale
+    local nextVal = presets[1]
+    for _, p in ipairs(presets) do
+        if cur < p - 0.02 then nextVal = p break end
+        nextVal = presets[1]
+    end
+    setUserScale(nextVal)
+end)
 
 -- Floating button
 local FloatBtn = mk("TextButton", {
@@ -1100,7 +1133,7 @@ local Dot = mk("Frame", {
 }, StatusBar)
 corner(Dot, 6)
 local StatusLbl = label(StatusBar, {
-    Size = UDim2.new(1, -40, 1, -4), Position = UDim2.new(0, 32, 0, 0),
+    Size = UDim2.new(1, -72, 1, -4), Position = UDim2.new(0, 32, 0, 0),
     Text = hasWrite and "SIAP · Pilih target lalu tekan EXTRACT" or "ERROR · Executor tidak mendukung writefile()",
     Font = Enum.Font.GothamBold, TextSize = 9, TextWrapped = true,
     TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1112,6 +1145,45 @@ local ProgBg = mk("Frame", {
 local ProgFill = mk("Frame", {
     Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = C.accent, BorderSizePixel = 0,
 }, ProgBg)
+
+-- Handle resize (pojok kanan bawah)
+local ResizeHandle = mk("TextButton", {
+    Name = "ResizeHandle", Size = UDim2.new(0, 34, 0, 34), Position = UDim2.new(1, -34, 1, -34),
+    BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 20,
+}, Main)
+for k = -1, 1 do
+    mk("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(0, 14, 0, 2),
+        Position = UDim2.new(0.5, 3 + k * 4, 0.5, 3 + k * 4), Rotation = -45,
+        BackgroundColor3 = C.accent, BorderSizePixel = 0, ZIndex = 21,
+    }, ResizeHandle)
+end
+
+do
+    local dragging, dragInput, dragStart, startScale = false, nil, nil, 1
+    ResizeHandle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startScale = MainScale.Scale
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    ResizeHandle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input == dragInput and dragStart then
+            local d = input.Position - dragStart
+            local delta = ((d.X / CFG.BaseW) + (d.Y / CFG.BaseH)) / 2
+            setUserScale(startScale + delta)
+        end
+    end)
+end
 
 local function setStatus(msg, color, frac)
     StatusLbl.Text = msg
@@ -1394,7 +1466,6 @@ local function runExtract()
                 end
             end
 
-            -- Folder virtual terakhir: script extra (nil / sedang jalan / PlayerGui, dll)
             if STATE.includeExtra and STATE.includeScripts then
                 setStatus("Mengumpulkan script extra...", C.text, 0.03)
                 local extras = collectScripts(false)
