@@ -1,5 +1,5 @@
 --// HIROxALEX // RBXM EXTRACTOR + PLACE SAVER (STUDIO LITE / DELTA MOBILE)
---// Engine sendiri (.rbxm/.rbxmx) + mode FYSavemap (.rbxlx) + Dump Script + Panel resizable + Animasi
+--// Engine sendiri (.rbxm/.rbxmx) + mode PLACE (.rbxlx via library) + Dump Script + Panel resizable + Animasi
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -9,16 +9,17 @@ local LP = Players.LocalPlayer
 
 local CFG = {
     Title = "HIROxALEX",
+    Sub = "RBXM EXTRACTOR · STUDIO LITE",
     GuiName = "HIROxALEX_RBXMExtractor",
     ExportDir = "HIROxALEX_Exports",
     DefaultName = "StudioLite_Map",
     Budget = 0.004,
     FlushBytes = 65536,
-    BaseW = 300,
-    BaseH = 400,
+    BaseW = 540,
+    BaseH = 312,
     MinScale = 0.35,
     MaxScale = 1.3,
-    FYUrl = "https://raw.githubusercontent.com/FayintXhub/FayintLibrary/refs/heads/main/FYSavemap.luau",
+    FYUrl = "https://raw.githubusercontent.com/luau/UniversalSynSaveInstance/main/saveinstance.luau",
 }
 
 local hasWrite = type(writefile) == "function"
@@ -47,35 +48,26 @@ local STATE = {
     fy_bytecode = false,
     fy_defaults = true,
     fy_safe = false,
+    fyUrl = CFG.FYUrl,
 }
 
 local SKIP_CLASSES = { Camera = true, Terrain = true, TouchTransmitter = true }
 local BAD_SRC = "failed to get script bytecode"
 
+local MODE_ORDER = { "map", "optimized", "full", "scripts" }
+local MODE_LABEL = {
+    map = "MAP .rbxm",
+    optimized = "PLACE · OPT",
+    full = "PLACE · FULL",
+    scripts = "PLACE · SCRIPTS",
+}
+
 local C = {}
 for k, v in pairs({
-    bg = "#121212", bar = "#1A1A1A", card = "#232323", card2 = "#2E2E2E", input = "#1E1E1E",
-    stroke = "#3A3A3A", text = "#FFFFFF", sub = "#AAAAAA",
-    ok = "#50C878", bad = "#FF6B6B", warn = "#FF8C00",
+    bg = "#0D0E12", side = "#14161B", card = "#1A1D24", card2 = "#232733",
+    stroke = "#2B303B", text = "#F2F3F5", sub = "#8D93A0", accent = "#E8E9EE",
+    ok = "#2ECC71", bad = "#FF6B6B", warn = "#F1C40F",
 }) do C[k] = Color3.fromHex(v) end
-
--- Warna aksen mengikuti executor (seperti FayintX)
-local exName = "Unknown"
-pcall(function()
-    if identifyexecutor then exName = tostring((identifyexecutor()))
-    elseif getexecutorname then exName = tostring((getexecutorname())) end
-end)
-local ACCENT = Color3.fromRGB(200, 200, 200)
-for _, p in ipairs({
-    { "delta", "#e74c3c" }, { "arceus", "#a03cff" }, { "krampus", "#ff3838" }, { "oxygen", "#ff3838" },
-    { "volcano", "#ff8c00" }, { "wave", "#00e5ff" }, { "zenith", "#ff00ff" }, { "seliware", "#00ffa2" },
-    { "krnl", "#1e90ff" }, { "xeno", "#7fffd4" }, { "solara", "#ffd700" }, { "fluxus", "#30ff6a" },
-}) do
-    if string.find(string.lower(exName), p[1], 1, true) then
-        ACCENT = Color3.fromHex(p[2])
-        break
-    end
-end
 
 local function getGuiParent()
     local ok, h = pcall(function()
@@ -502,7 +494,7 @@ local function serializeProperties(inst, push, refMap, includeScripts)
         local p0, p1 = safeGet(inst, "Part0"), safeGet(inst, "Part1")
         W.ref(push, "Part0Internal", p0, refMap)
         W.ref(push, "Part1Internal", p1, refMap)
-        -- Offset relatif kedua part (seperti yang disimpan Studio), supaya weld tetap nyambung saat dibuka
+        -- Offset relatif kedua part, supaya weld tetap nyambung saat dibuka
         if typeof(p0) == "Instance" and typeof(p1) == "Instance" then
             local ok0, rel0 = pcall(function() return p0.CFrame:ToObjectSpace(p1.CFrame) end)
             if ok0 then W.cframe(push, "CFrame0", rel0) end
@@ -804,26 +796,31 @@ local Main = mk("Frame", {
     Name = "Main",
     Size = UDim2.new(0, CFG.BaseW, 0, CFG.BaseH),
     Position = UDim2.new(0.5, -CFG.BaseW / 2, 0.5, -CFG.BaseH / 2),
-    BackgroundColor3 = C.bg, BackgroundTransparency = 0.05,
+    BackgroundColor3 = C.bg, BackgroundTransparency = 0.03,
     BorderSizePixel = 0, Active = true,
 }, Screen)
-corner(Main, 14)
-local MainStroke = stroke(Main, C.stroke, 1.8)
+corner(Main, 18)
+local MainStroke = stroke(Main, C.stroke, 1.5)
+mk("UIGradient", {
+    Color = ColorSequence.new(Color3.fromHex("#14161C"), Color3.fromHex("#0A0B0E")),
+    Rotation = 90,
+}, Main)
 
 local MainScale = mk("UIScale", { Scale = 1 }, Main)
+
 do
     local cam = workspace.CurrentCamera
     if cam then
         local vp = cam.ViewportSize
-        MainScale.Scale = math.clamp(math.min(vp.X / 360, vp.Y / 430), 0.5, 1.0)
+        MainScale.Scale = math.clamp(math.min(vp.X / 580, vp.Y / 340), 0.55, 1.0)
     end
 end
 
--- Animasi: garis tepi bercahaya berputar + kilau yang melintas
+-- Animasi: garis tepi bercahaya berputar + kilau cahaya yang melintas
 local StrokeGrad = mk("UIGradient", {
     Color = ColorSequence.new({
         ColorSequenceKeypoint.new(0, C.stroke),
-        ColorSequenceKeypoint.new(0.5, ACCENT),
+        ColorSequenceKeypoint.new(0.5, C.accent),
         ColorSequenceKeypoint.new(1, C.stroke),
     }),
     Rotation = 0,
@@ -848,7 +845,7 @@ local Streak = mk("Frame", {
 mk("UIGradient", {
     Transparency = NumberSequence.new({
         NumberSequenceKeypoint.new(0, 1),
-        NumberSequenceKeypoint.new(0.5, 0.84),
+        NumberSequenceKeypoint.new(0.5, 0.82),
         NumberSequenceKeypoint.new(1, 1),
     }),
 }, Streak)
@@ -884,49 +881,44 @@ task.spawn(function()
     end
 end)
 
--- Header (gaya FayintX)
+-- Header
 local Header = mk("Frame", {
-    Size = UDim2.new(1, 0, 0, 50), BackgroundColor3 = C.bar, BorderSizePixel = 0, Active = true, ZIndex = 2,
+    Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1, Active = true,
 }, Main)
-corner(Header, 14)
-mk("Frame", {
-    Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 1, -14),
-    BackgroundColor3 = C.bar, BorderSizePixel = 0, ZIndex = 2,
+local Logo = mk("TextLabel", {
+    Size = UDim2.new(0, 30, 0, 30), Position = UDim2.new(0, 12, 0, 8),
+    BackgroundColor3 = C.accent, Text = "H", TextColor3 = C.bg,
+    Font = Enum.Font.GothamBlack, TextSize = 16, BorderSizePixel = 0,
 }, Header)
-mk("Frame", {
-    Size = UDim2.new(0, 60, 0, 2), Position = UDim2.new(0, 12, 1, -3),
-    BackgroundColor3 = ACCENT, BorderSizePixel = 0, ZIndex = 4,
-}, Header)
+corner(Logo, 15)
 label(Header, {
-    Size = UDim2.new(0, 120, 0, 22), Position = UDim2.new(0, 12, 0, 6),
-    Text = CFG.Title, Font = Enum.Font.GothamBold, TextSize = 16, ZIndex = 3,
+    Size = UDim2.new(0, 220, 0, 20), Position = UDim2.new(0, 50, 0, 5),
+    Text = CFG.Title, Font = Enum.Font.GothamBlack, TextSize = 16,
 })
 label(Header, {
-    Size = UDim2.new(0, 124, 0, 14), Position = UDim2.new(0, 12, 0, 28),
-    Text = exName .. " Executor", TextColor3 = ACCENT, TextSize = 10, ZIndex = 3,
-    TextTruncate = Enum.TextTruncate.AtEnd,
+    Size = UDim2.new(0, 240, 0, 14), Position = UDim2.new(0, 50, 0, 25),
+    Text = CFG.Sub, TextColor3 = C.sub, TextSize = 9, Font = Enum.Font.GothamBold,
 })
 
 local SizeBtn = mk("TextButton", {
-    Size = UDim2.new(0, 48, 0, 28), Position = UDim2.new(1, -124, 0, 11),
+    Size = UDim2.new(0, 50, 0, 32), Position = UDim2.new(1, -128, 0, 7),
     BackgroundColor3 = C.card, Text = "100%", TextColor3 = C.text,
-    Font = Enum.Font.GothamBold, TextSize = 10, BorderSizePixel = 0, AutoButtonColor = false, ZIndex = 3,
+    Font = Enum.Font.GothamBold, TextSize = 10, BorderSizePixel = 0,
 }, Header)
-corner(SizeBtn, 8); stroke(SizeBtn)
+corner(SizeBtn, 10); stroke(SizeBtn)
 
 local MinBtn = mk("TextButton", {
-    Size = UDim2.new(0, 28, 0, 28), Position = UDim2.new(1, -72, 0, 11),
-    BackgroundColor3 = C.card, Text = "–", TextColor3 = C.sub,
-    Font = Enum.Font.GothamBold, TextSize = 16, BorderSizePixel = 0, AutoButtonColor = false, ZIndex = 3,
+    Size = UDim2.new(0, 32, 0, 32), Position = UDim2.new(1, -74, 0, 7),
+    BackgroundColor3 = C.card, Text = "–", TextColor3 = C.text,
+    Font = Enum.Font.GothamBold, TextSize = 16, BorderSizePixel = 0,
 }, Header)
-corner(MinBtn, 8); stroke(MinBtn)
-
+corner(MinBtn, 10); stroke(MinBtn)
 local CloseBtn = mk("TextButton", {
-    Size = UDim2.new(0, 28, 0, 28), Position = UDim2.new(1, -40, 0, 11),
-    BackgroundColor3 = C.card, Text = "×", TextColor3 = C.sub,
-    Font = Enum.Font.GothamBold, TextSize = 20, BorderSizePixel = 0, AutoButtonColor = false, ZIndex = 3,
+    Size = UDim2.new(0, 32, 0, 32), Position = UDim2.new(1, -40, 0, 7),
+    BackgroundColor3 = C.card, Text = "X", TextColor3 = C.text,
+    Font = Enum.Font.GothamBold, TextSize = 12, BorderSizePixel = 0,
 }, Header)
-corner(CloseBtn, 8); stroke(CloseBtn)
+corner(CloseBtn, 10); stroke(CloseBtn)
 
 -- Atur ukuran panel
 local function setUserScale(s)
@@ -953,7 +945,7 @@ local FloatBtn = mk("TextButton", {
     BackgroundColor3 = C.bg, BorderSizePixel = 0, Text = "HA", TextColor3 = C.text,
     Font = Enum.Font.GothamBlack, TextSize = 14, Visible = false, AutoButtonColor = false,
 }, Screen)
-corner(FloatBtn, 23); stroke(FloatBtn, ACCENT, 1.5)
+corner(FloatBtn, 23); stroke(FloatBtn, C.accent, 1.5)
 
 local function makeDraggable(handle, target, scaleObj, onClickNoDrag)
     local dragging, dragInput, dragStart, startPos, moved = false, nil, nil, nil, 0
@@ -1003,225 +995,297 @@ CloseBtn.MouseButton1Click:Connect(function()
     Screen:Destroy()
 end)
 
--- Tab bar
+-- Sidebar
+local Side = mk("Frame", {
+    Size = UDim2.new(0, 128, 0, 206), Position = UDim2.new(0, 10, 0, 52),
+    BackgroundColor3 = C.side, BorderSizePixel = 0,
+}, Main)
+corner(Side, 14); stroke(Side)
+
+local Brand = mk("Frame", {
+    Size = UDim2.new(1, -16, 0, 36), Position = UDim2.new(0, 8, 0, 8),
+    BackgroundColor3 = C.card2, BorderSizePixel = 0,
+}, Side)
+corner(Brand, 18)
+local BrandDot = mk("TextLabel", {
+    Size = UDim2.new(0, 26, 0, 26), Position = UDim2.new(0, 5, 0, 5),
+    BackgroundColor3 = C.accent, Text = "H", TextColor3 = C.bg,
+    Font = Enum.Font.GothamBlack, TextSize = 12, BorderSizePixel = 0,
+}, Brand)
+corner(BrandDot, 13)
+label(Brand, {
+    Size = UDim2.new(1, -38, 1, 0), Position = UDim2.new(0, 36, 0, 0),
+    Text = "HIROxALEX", Font = Enum.Font.GothamBlack, TextSize = 11,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+})
+
+label(Side, {
+    Size = UDim2.new(1, -16, 0, 14), Position = UDim2.new(0, 12, 0, 54),
+    Text = "MENU", TextColor3 = C.sub, TextSize = 9, Font = Enum.Font.GothamBold,
+})
+
 local tabButtons, pages = {}, {}
 local function showTab(name)
     for n, p in pairs(pages) do p.Visible = (n == name) end
     for n, b in pairs(tabButtons) do
         local on = (n == name)
-        b.BackgroundColor3 = on and ACCENT or C.card
-        b.TextColor3 = on and Color3.new(1, 1, 1) or C.sub
+        b.BackgroundColor3 = on and C.card2 or C.side
+        b.TextColor3 = on and C.text or C.sub
     end
 end
-
-local TabBar = mk("Frame", {
-    Size = UDim2.new(0, 276, 0, 30), Position = UDim2.new(0, 12, 0, 58), BackgroundTransparency = 1,
-}, Main)
-mk("UIListLayout", {
-    FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4),
-    SortOrder = Enum.SortOrder.LayoutOrder,
-}, TabBar)
-local function makeTab(name, text, order)
+local function makeTab(name, text, y)
     local b = mk("TextButton", {
-        Size = UDim2.new(1 / 3, -3, 1, 0), LayoutOrder = order, BorderSizePixel = 0,
-        Text = text, Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false,
-    }, TabBar)
-    corner(b, 7)
+        Size = UDim2.new(1, -16, 0, 34), Position = UDim2.new(0, 8, 0, y),
+        BackgroundColor3 = C.side, BorderSizePixel = 0, Text = "   " .. text,
+        TextColor3 = C.sub, Font = Enum.Font.GothamBold, TextSize = 11,
+        TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false,
+    }, Side)
+    corner(b, 10)
     tabButtons[name] = b
     b.MouseButton1Click:Connect(function() showTab(name) end)
 end
-makeTab("save", "SAVE", 1)
-makeTab("target", "TARGET", 2)
-makeTab("settings", "SETTINGS", 3)
+makeTab("dash", "D   Dashboard", 72)
+makeTab("opsi", "O   Opsi", 110)
 
+label(Side, {
+    Size = UDim2.new(1, -16, 0, 30), Position = UDim2.new(0, 12, 1, -36),
+    Text = "Server script tidak bisa diambil dari client", TextColor3 = C.sub,
+    TextSize = 8, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top,
+})
+
+-- Area konten
 local Content = mk("Frame", {
-    Size = UDim2.new(0, 276, 0, 292), Position = UDim2.new(0, 12, 0, 96), BackgroundTransparency = 1,
+    Size = UDim2.new(0, 384, 0, 206), Position = UDim2.new(0, 146, 0, 52),
+    BackgroundTransparency = 1,
 }, Main)
 
---// ===== Page: SAVE =====
-local PageSave = mk("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1 }, Content)
-pages.save = PageSave
-
-label(PageSave, {
-    Size = UDim2.new(1, 0, 0, 14), Text = "Save Mode:", TextColor3 = C.sub, TextSize = 11,
-})
-
-local MODES = {
-    { id = "map", label = "MAP", desc = ".rbxm/.rbxmx dari engine HIROxALEX · ringan, tanpa terrain dan union" },
-    { id = "full", label = "FULL", desc = ".rbxlx semua service lewat FYSavemap · paling lengkap, berat" },
-    { id = "optimized", label = "OPT", desc = ".rbxlx service penting lewat FYSavemap · disarankan" },
-    { id = "scripts", label = "SCRIPTS", desc = ".rbxlx hanya script lewat FYSavemap" },
-}
-
-local ModeRow = mk("Frame", {
-    Size = UDim2.new(1, 0, 0, 28), Position = UDim2.new(0, 0, 0, 16), BackgroundTransparency = 1,
-}, PageSave)
-local modeBtns = {}
-for i, m in ipairs(MODES) do
-    local b = mk("TextButton", {
-        Size = UDim2.new(0.25, -3, 1, 0), Position = UDim2.new(0.25 * (i - 1), 0, 0, 0),
-        BorderSizePixel = 0, Text = m.label, Font = Enum.Font.GothamBold, TextSize = 10, AutoButtonColor = false,
-    }, ModeRow)
-    corner(b, 7)
-    modeBtns[m.id] = b
-end
-
-local ModeDesc = label(PageSave, {
-    Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 0, 48), Text = "",
-    TextColor3 = C.sub, TextSize = 9, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top,
-})
-
-label(PageSave, {
-    Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 78), Text = "File Name:",
-    TextColor3 = C.sub, TextSize = 11,
-})
-local NameBox = mk("TextBox", {
-    Size = UDim2.new(1, -62, 0, 28), Position = UDim2.new(0, 0, 0, 94),
-    BackgroundColor3 = C.input, BorderSizePixel = 0, Text = CFG.DefaultName,
-    PlaceholderText = "NamaMap", TextColor3 = C.text, PlaceholderColor3 = C.sub,
-    Font = Enum.Font.Code, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-    ClearTextOnFocus = false,
-}, PageSave)
-corner(NameBox, 8); stroke(NameBox)
-mk("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 4) }, NameBox)
-local ExtBtn = mk("TextButton", {
-    Size = UDim2.new(0, 56, 0, 28), Position = UDim2.new(1, -56, 0, 94),
-    BackgroundColor3 = C.card2, BorderSizePixel = 0, Text = STATE.ext,
-    TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 11, AutoButtonColor = false,
-}, PageSave)
-corner(ExtBtn, 8); stroke(ExtBtn)
-
-local ProgBg = mk("Frame", {
-    Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 0, 130),
-    BackgroundColor3 = C.input, BorderSizePixel = 0, ClipsDescendants = true,
-}, PageSave)
-corner(ProgBg, 8)
-local ProgFill = mk("Frame", {
-    Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = ACCENT, BorderSizePixel = 0,
-}, ProgBg)
-corner(ProgFill, 8)
-local ProgText = label(ProgBg, {
-    Size = UDim2.new(1, 0, 1, 0), Text = "0%", TextSize = 10, ZIndex = 2,
-    TextXAlignment = Enum.TextXAlignment.Center,
-})
-
-local StatusLbl = label(PageSave, {
-    Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 156),
-    Text = "Status: Idle", TextColor3 = C.sub, TextSize = 11,
-})
-local DetailLbl = label(PageSave, {
-    Size = UDim2.new(1, 0, 0, 32), Position = UDim2.new(0, 0, 0, 172),
-    Text = "", TextColor3 = C.sub, TextSize = 10, TextWrapped = true,
-    TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.AtEnd,
-})
-
-local StartBtn = mk("TextButton", {
-    Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 208),
-    BackgroundColor3 = ACCENT, BorderSizePixel = 0, Text = "START SAVING",
-    TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, AutoButtonColor = false,
-}, PageSave)
-corner(StartBtn, 9)
-
-local DumpBtn = mk("TextButton", {
-    Size = UDim2.new(0.5, -3, 0, 32), Position = UDim2.new(0, 0, 0, 254),
-    BackgroundColor3 = Color3.fromRGB(50, 50, 80), BorderSizePixel = 0, Text = "DUMP .LUA",
-    TextColor3 = Color3.fromRGB(200, 200, 255), Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false,
-}, PageSave)
-corner(DumpBtn, 9)
-
-local StopBtn = mk("TextButton", {
-    Size = UDim2.new(0.5, -3, 0, 32), Position = UDim2.new(0.5, 3, 0, 254),
-    BackgroundColor3 = C.card, BorderSizePixel = 0, Text = "STOP",
-    TextColor3 = C.sub, Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false,
-}, PageSave)
-corner(StopBtn, 9); stroke(StopBtn)
-
---// ===== Page: TARGET =====
-local PageTarget = mk("Frame", {
-    Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Visible = false,
+-- Search + user card
+local SearchWrap = mk("Frame", {
+    Size = UDim2.new(0, 246, 0, 30), BackgroundColor3 = C.card, BorderSizePixel = 0,
 }, Content)
-pages.target = PageTarget
-
+corner(SearchWrap, 15); stroke(SearchWrap)
+label(SearchWrap, {
+    Size = UDim2.new(0, 22, 1, 0), Position = UDim2.new(0, 10, 0, 0),
+    Text = "Q", Font = Enum.Font.GothamBlack, TextSize = 12, TextColor3 = C.sub,
+})
 local SearchBox = mk("TextBox", {
-    Size = UDim2.new(1, 0, 0, 28), BackgroundColor3 = C.input, BorderSizePixel = 0,
-    Text = "", PlaceholderText = "Cari objek...", PlaceholderColor3 = C.sub,
-    TextColor3 = C.text, Font = Enum.Font.Gotham, TextSize = 11,
-    TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
-}, PageTarget)
-corner(SearchBox, 8); stroke(SearchBox)
-mk("UIPadding", { PaddingLeft = UDim.new(0, 10) }, SearchBox)
+    Size = UDim2.new(1, -40, 1, 0), Position = UDim2.new(0, 32, 0, 0),
+    BackgroundTransparency = 1, Text = "", PlaceholderText = "Cari objek...",
+    PlaceholderColor3 = C.sub, TextColor3 = C.text, Font = Enum.Font.Gotham,
+    TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
+}, SearchWrap)
+
+local UserCard = mk("Frame", {
+    Size = UDim2.new(0, 132, 0, 30), Position = UDim2.new(1, -132, 0, 0),
+    BackgroundColor3 = C.card, BorderSizePixel = 0,
+}, Content)
+corner(UserCard, 15); stroke(UserCard)
+local Avatar = mk("ImageLabel", {
+    Size = UDim2.new(0, 22, 0, 22), Position = UDim2.new(0, 4, 0, 4),
+    BackgroundColor3 = C.card2, BorderSizePixel = 0, Image = "",
+}, UserCard)
+corner(Avatar, 11)
+label(UserCard, {
+    Size = UDim2.new(1, -34, 0, 14), Position = UDim2.new(0, 30, 0, 3),
+    Text = LP and LP.DisplayName or "Player", Font = Enum.Font.GothamBold, TextSize = 9,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+})
+label(UserCard, {
+    Size = UDim2.new(1, -34, 0, 12), Position = UDim2.new(0, 30, 0, 15),
+    Text = "@" .. (LP and LP.Name or "player"), TextColor3 = C.sub, TextSize = 8,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+})
+task.spawn(function()
+    if not LP then return end
+    local ok, img = pcall(function()
+        return Players:GetUserThumbnailAsync(LP.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
+    end)
+    if ok and img then Avatar.Image = img end
+end)
+
+-- Page: Dashboard
+local PageDash = mk("Frame", {
+    Size = UDim2.new(1, 0, 0, 168), Position = UDim2.new(0, 0, 0, 38), BackgroundTransparency = 1,
+}, Content)
+pages.dash = PageDash
 
 local ListFrame = mk("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 1, -34), Position = UDim2.new(0, 0, 0, 34),
-    BackgroundColor3 = C.input, BorderSizePixel = 0,
+    Size = UDim2.new(0, 222, 0, 168), BackgroundColor3 = C.card, BorderSizePixel = 0,
     ScrollBarThickness = 3, ScrollBarImageColor3 = C.card2,
     AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(0, 0, 0, 0),
-}, PageTarget)
-corner(ListFrame, 10); stroke(ListFrame)
+}, PageDash)
+corner(ListFrame, 12); stroke(ListFrame)
 mk("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }, ListFrame)
 mk("UIPadding", {
     PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 5),
     PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 6),
 }, ListFrame)
 
---// ===== Page: SETTINGS =====
-local PageSettings = mk("ScrollingFrame", {
-    Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false,
+local Right = mk("Frame", {
+    Size = UDim2.new(0, 154, 0, 168), Position = UDim2.new(0, 230, 0, 0), BackgroundTransparency = 1,
+}, PageDash)
+label(Right, {
+    Size = UDim2.new(1, 0, 0, 12), Text = "NAMA FILE", TextColor3 = C.sub,
+    TextSize = 9, Font = Enum.Font.GothamBold,
+})
+local NameBox = mk("TextBox", {
+    Size = UDim2.new(0, 98, 0, 26), Position = UDim2.new(0, 0, 0, 15),
+    BackgroundColor3 = C.card, BorderSizePixel = 0, Text = CFG.DefaultName,
+    PlaceholderText = "NamaMap", TextColor3 = C.text, PlaceholderColor3 = C.sub,
+    Font = Enum.Font.Code, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+    ClearTextOnFocus = false,
+}, Right)
+corner(NameBox, 9); stroke(NameBox)
+mk("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 4) }, NameBox)
+local ExtBtn = mk("TextButton", {
+    Size = UDim2.new(0, 52, 0, 26), Position = UDim2.new(1, -52, 0, 15),
+    BackgroundColor3 = C.card2, BorderSizePixel = 0, Text = STATE.ext,
+    TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 11,
+}, Right)
+corner(ExtBtn, 9); stroke(ExtBtn)
+
+local ModeBtn = mk("TextButton", {
+    Size = UDim2.new(1, 0, 0, 24), Position = UDim2.new(0, 0, 0, 46),
+    BackgroundColor3 = C.card2, BorderSizePixel = 0, Text = "MODE: " .. MODE_LABEL.map,
+    TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 9,
+}, Right)
+corner(ModeBtn, 8); stroke(ModeBtn)
+
+local ExtractBtn = mk("TextButton", {
+    Size = UDim2.new(1, 0, 0, 38), Position = UDim2.new(0, 0, 0, 76),
+    BackgroundColor3 = C.accent, BorderSizePixel = 0, Text = "EXTRACT MAP",
+    TextColor3 = C.bg, Font = Enum.Font.GothamBlack, TextSize = 12,
+}, Right)
+corner(ExtractBtn, 12)
+
+local DumpBtn = mk("TextButton", {
+    Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 0, 120),
+    BackgroundColor3 = C.card2, BorderSizePixel = 0, Text = "DUMP SCRIPT (.lua)",
+    TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 9,
+}, Right)
+corner(DumpBtn, 8); stroke(DumpBtn)
+
+local StopBtn = mk("TextButton", {
+    Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 0, 146),
+    BackgroundColor3 = C.card, BorderSizePixel = 0, Text = "STOP",
+    TextColor3 = C.sub, Font = Enum.Font.GothamBold, TextSize = 9,
+}, Right)
+corner(StopBtn, 8); stroke(StopBtn)
+
+-- Page: Opsi (bisa di-scroll)
+local PageOpsi = mk("ScrollingFrame", {
+    Size = UDim2.new(1, 0, 0, 168), Position = UDim2.new(0, 0, 0, 38),
+    BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false,
     ScrollBarThickness = 3, ScrollBarImageColor3 = C.card2,
     AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(0, 0, 0, 0),
 }, Content)
-pages.settings = PageSettings
-mk("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, PageSettings)
+pages.opsi = PageOpsi
 
-local function addToggle(order, text, key, onChange)
-    local row = mk("Frame", {
-        Size = UDim2.new(1, -8, 0, 38), BackgroundTransparency = 1, LayoutOrder = order,
-    }, PageSettings)
-    label(row, {
-        Size = UDim2.new(1, -54, 1, 0), Text = text, TextColor3 = Color3.fromRGB(200, 200, 200),
-        TextSize = 11, TextWrapped = true,
+local function makeToggleCard(col, row, title, desc, key, onChange)
+    local card = mk("TextButton", {
+        Size = UDim2.new(0, 187, 0, 50), Position = UDim2.new(0, col * 197, 0, row * 58),
+        BackgroundColor3 = C.card, BorderSizePixel = 0, Text = "", AutoButtonColor = false,
+    }, PageOpsi)
+    corner(card, 12)
+    local st = stroke(card)
+    label(card, {
+        Size = UDim2.new(1, -62, 0, 16), Position = UDim2.new(0, 12, 0, 8),
+        Text = title, Font = Enum.Font.GothamBold, TextSize = 11,
     })
-    local pill = mk("TextButton", {
-        Size = UDim2.new(0, 40, 0, 20), Position = UDim2.new(1, -42, 0.5, -10),
-        BorderSizePixel = 0, Text = "", AutoButtonColor = false,
-    }, row)
+    label(card, {
+        Size = UDim2.new(1, -62, 0, 22), Position = UDim2.new(0, 12, 0, 24),
+        Text = desc, TextColor3 = C.sub, TextSize = 8, TextWrapped = true,
+        TextYAlignment = Enum.TextYAlignment.Top,
+    })
+    local pill = mk("TextLabel", {
+        Size = UDim2.new(0, 40, 0, 20), Position = UDim2.new(1, -50, 0.5, -10),
+        BorderSizePixel = 0, Font = Enum.Font.GothamBold, TextSize = 9,
+    }, card)
     corner(pill, 10)
-    local dot = mk("Frame", {
-        Size = UDim2.new(0, 16, 0, 16), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0,
-    }, pill)
-    corner(dot, 8)
-    local function paint(animate)
-        local on = STATE[key]
-        local pos = UDim2.new(0, on and 22 or 2, 0.5, -8)
-        local col = on and ACCENT or Color3.fromRGB(60, 60, 70)
-        if animate then
-            TweenService:Create(dot, TweenInfo.new(0.2, Enum.EasingStyle.Quad), { Position = pos }):Play()
-            TweenService:Create(pill, TweenInfo.new(0.2, Enum.EasingStyle.Quad), { BackgroundColor3 = col }):Play()
-        else
-            dot.Position = pos
-            pill.BackgroundColor3 = col
-        end
+    local function paint()
+        local v = STATE[key]
+        pill.Text = v and "ON" or "OFF"
+        pill.BackgroundColor3 = v and C.accent or C.card2
+        pill.TextColor3 = v and C.bg or C.sub
+        st.Color = v and C.accent or C.stroke
     end
-    paint(false)
-    pill.MouseButton1Click:Connect(function()
+    paint()
+    card.MouseButton1Click:Connect(function()
         STATE[key] = not STATE[key]
-        paint(true)
+        paint()
         if onChange then onChange(STATE[key]) end
     end)
 end
+makeToggleCard(0, 0, "SCRIPT", "Ikutkan isi script ke file", "includeScripts")
+makeToggleCard(1, 0, "SKIP KARAKTER", "Lewati karakter pemain", "skipChars")
+makeToggleCard(0, 1, "ANCHOR", "Paksa semua part Anchored (MAP)", "forceAnchor")
+makeToggleCard(1, 1, "SERVICE", "ReplicatedStorage, StarterGui, dll", "includeServices")
+makeToggleCard(0, 2, "SCRIPT EXTRA", "Script nil & yang sedang jalan", "includeExtra")
+makeToggleCard(1, 2, "HANYA ANCHORED", "Buang part yang tidak Anchored", "onlyAnchored")
+makeToggleCard(0, 3, "ANIMASI", "Cahaya lewat & garis tepi bergerak", "anim", function()
+    applyAnim()
+end)
+makeToggleCard(1, 3, "DECOMPILE OFF", "Tanpa decompile script (PLACE)", "fy_noscripts")
+makeToggleCard(0, 4, "CACHE", "Pakai cache script (PLACE)", "fy_cache")
+makeToggleCard(1, 4, "BYTECODE", "Simpan bytecode script (PLACE)", "fy_bytecode")
+makeToggleCard(0, 5, "IGNORE DEFAULT", "Lewati properti default (PLACE)", "fy_defaults")
+makeToggleCard(1, 5, "SAFE MODE", "Kick dulu sebelum save (PLACE)", "fy_safe")
 
-addToggle(1, "Include Scripts (MAP)", "includeScripts")
-addToggle(2, "Skip Player Characters", "skipChars")
-addToggle(3, "Force Anchored (MAP)", "forceAnchor")
-addToggle(4, "Include Services (MAP)", "includeServices")
-addToggle(5, "Extra Scripts: nil dan yang sedang jalan (MAP)", "includeExtra")
-addToggle(6, "Hanya Part Anchored (MAP)", "onlyAnchored")
-addToggle(7, "Animasi Panel", "anim", function() applyAnim() end)
-addToggle(8, "Disable Decompile (FYSavemap)", "fy_noscripts")
-addToggle(9, "Use Cache (FYSavemap)", "fy_cache")
-addToggle(10, "Save Bytecode (FYSavemap)", "fy_bytecode")
-addToggle(11, "Ignore Default Props (FYSavemap)", "fy_defaults")
-addToggle(12, "Safe Mode: kick sebelum save (FYSavemap)", "fy_safe")
+-- Kartu URL library (mode PLACE)
+do
+    local card = mk("Frame", {
+        Size = UDim2.new(0, 384, 0, 52), Position = UDim2.new(0, 0, 0, 6 * 58),
+        BackgroundColor3 = C.card, BorderSizePixel = 0,
+    }, PageOpsi)
+    corner(card, 12); stroke(card)
+    label(card, {
+        Size = UDim2.new(1, -24, 0, 14), Position = UDim2.new(0, 12, 0, 6),
+        Text = "URL LIBRARY (mode PLACE)", Font = Enum.Font.GothamBold, TextSize = 10,
+    })
+    local urlBox = mk("TextBox", {
+        Size = UDim2.new(1, -24, 0, 24), Position = UDim2.new(0, 12, 0, 24),
+        BackgroundColor3 = C.card2, BorderSizePixel = 0, Text = STATE.fyUrl,
+        PlaceholderText = "https://raw.githubusercontent.com/...", PlaceholderColor3 = C.sub,
+        TextColor3 = C.text, Font = Enum.Font.Code, TextSize = 9,
+        TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
+        TextTruncate = Enum.TextTruncate.AtEnd,
+    }, card)
+    corner(urlBox, 8)
+    mk("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, urlBox)
+    urlBox.FocusLost:Connect(function()
+        local t = string.gsub(urlBox.Text or "", "%s+", "")
+        if t == "" then t = CFG.FYUrl end
+        STATE.fyUrl = t
+        urlBox.Text = t
+    end)
+end
+
+showTab("dash")
+
+-- Status bar
+local StatusBar = mk("Frame", {
+    Size = UDim2.new(1, -20, 0, 38), Position = UDim2.new(0, 10, 1, -46),
+    BackgroundColor3 = C.card, BorderSizePixel = 0, ClipsDescendants = true,
+}, Main)
+corner(StatusBar, 14); stroke(StatusBar)
+local Dot = mk("Frame", {
+    Size = UDim2.new(0, 12, 0, 12), Position = UDim2.new(0, 12, 0.5, -6),
+    BackgroundColor3 = hasWrite and C.ok or C.bad, BorderSizePixel = 0,
+}, StatusBar)
+corner(Dot, 6)
+local StatusLbl = label(StatusBar, {
+    Size = UDim2.new(1, -72, 1, -4), Position = UDim2.new(0, 32, 0, 0),
+    Text = hasWrite and "SIAP · Pilih mode & target lalu tekan tombol utama" or "ERROR · Executor tidak mendukung writefile()",
+    Font = Enum.Font.GothamBold, TextSize = 9, TextWrapped = true,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+})
+local ProgBg = mk("Frame", {
+    Size = UDim2.new(1, 0, 0, 3), Position = UDim2.new(0, 0, 1, -3),
+    BackgroundColor3 = C.card2, BorderSizePixel = 0,
+}, StatusBar)
+local ProgFill = mk("Frame", {
+    Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = C.accent, BorderSizePixel = 0,
+}, ProgBg)
 
 -- Handle resize (pojok kanan bawah)
 local ResizeHandle = mk("TextButton", {
@@ -1232,7 +1296,7 @@ for k = -1, 1 do
     mk("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(0, 14, 0, 2),
         Position = UDim2.new(0.5, 3 + k * 4, 0.5, 3 + k * 4), Rotation = -45,
-        BackgroundColor3 = ACCENT, BorderSizePixel = 0, ZIndex = 21,
+        BackgroundColor3 = C.accent, BorderSizePixel = 0, ZIndex = 21,
     }, ResizeHandle)
 end
 
@@ -1262,55 +1326,39 @@ do
     end)
 end
 
---// Status, busy, mode
 local function setStatus(msg, color, frac)
-    DetailLbl.Text = msg
-    local state = "Working"
-    if color == C.ok then state = "Done"
-    elseif color == C.bad then state = "Error"
-    elseif color == C.warn then state = "Stopping" end
-    StatusLbl.Text = "Status: " .. state
-    StatusLbl.TextColor3 = (color == C.ok and C.ok) or (color == C.bad and C.bad) or C.sub
+    StatusLbl.Text = msg
+    local col = color or C.text
+    Dot.BackgroundColor3 = (color == C.text or color == nil) and C.warn or col
+    if color == C.ok or color == C.bad then Dot.BackgroundColor3 = color end
     if frac ~= nil then
-        local f = math.clamp(frac, 0, 1)
-        ProgFill.Size = UDim2.new(f, 0, 1, 0)
-        ProgText.Text = string.format("%d%%", math.floor(f * 100 + 0.5))
-        ProgFill.BackgroundColor3 = (color == C.ok and C.ok) or (color == C.bad and C.bad) or ACCENT
+        ProgFill.Size = UDim2.new(math.clamp(frac, 0, 1), 0, 1, 0)
     end
 end
 
-local function setBusy(busy, which)
-    STATE.running = busy
-    STATE.job = busy and which or nil
-    if not busy then STATE.cancel = false end
-    StartBtn.Text = busy and "SAVING..." or "START SAVING"
-    StartBtn.BackgroundColor3 = busy and C.warn or ACCENT
-    DumpBtn.Text = (busy and which == "dump") and "SAVING..." or "DUMP .LUA"
+--// Mode & tombol utama
+local function idleStartText()
+    return (STATE.mode == "map") and "EXTRACT MAP" or "SAVE PLACE"
 end
 
-local function setMode(id)
-    STATE.mode = id
-    for mid, b in pairs(modeBtns) do
-        local on = (mid == id)
-        b.BackgroundColor3 = on and ACCENT or C.card
-        b.TextColor3 = on and Color3.new(1, 1, 1) or C.sub
-    end
-    for _, m in ipairs(MODES) do
-        if m.id == id then ModeDesc.Text = m.desc end
-    end
-    ExtBtn.Text = (id == "map") and STATE.ext or ".rbxlx"
+local function refreshMode()
+    ModeBtn.Text = "MODE: " .. MODE_LABEL[STATE.mode]
+    ExtBtn.Text = (STATE.mode == "map") and STATE.ext or ".rbxlx"
+    if not STATE.running then ExtractBtn.Text = idleStartText() end
 end
-for _, m in ipairs(MODES) do
-    modeBtns[m.id].MouseButton1Click:Connect(function() setMode(m.id) end)
-end
+
+ModeBtn.MouseButton1Click:Connect(function()
+    if STATE.running then return end
+    local idx = table.find(MODE_ORDER, STATE.mode) or 1
+    STATE.mode = MODE_ORDER[idx % #MODE_ORDER + 1]
+    refreshMode()
+end)
+
 ExtBtn.MouseButton1Click:Connect(function()
     if STATE.mode ~= "map" then return end
     STATE.ext = (STATE.ext == ".rbxm") and ".rbxmx" or ".rbxm"
     ExtBtn.Text = STATE.ext
 end)
-
-setMode("map")
-showTab("save")
 
 --// Daftar target
 local rowButtons = {}
@@ -1449,6 +1497,17 @@ local function collectScripts(includeGame)
         pcall(function() for _, o in ipairs(getloadedmodules()) do add(o) end end)
     end
     return list
+end
+
+local function setBusy(busy, which)
+    STATE.running = busy
+    STATE.job = busy and which or nil
+    if not busy then STATE.cancel = false end
+    local working = busy and (which == "map" or which == "place")
+    ExtractBtn.Text = working and "WORKING..." or idleStartText()
+    ExtractBtn.BackgroundColor3 = working and C.card2 or C.accent
+    ExtractBtn.TextColor3 = working and C.sub or C.bg
+    DumpBtn.Text = (busy and which == "dump") and "MENYIMPAN..." or "DUMP SCRIPT (.lua)"
 end
 
 local function ensureDir()
@@ -1742,7 +1801,30 @@ local function runExtract()
     end)
 end
 
---// SAVE PLACE (.rbxlx) - lewat library FYSavemap (pihak ketiga)
+--// SAVE PLACE (.rbxlx) - lewat library saveinstance pihak ketiga
+local function loadLibrary(url)
+    local okGet, src = pcall(function() return game:HttpGet(url, true) end)
+    if not okGet then
+        return nil, "HttpGet gagal: " .. tostring(src)
+    end
+    if type(src) ~= "string" or #src < 500 then
+        return nil, "balasan tidak valid (kemungkinan 404, link salah atau repo dihapus): " .. string.sub(tostring(src), 1, 40)
+    end
+    local fn, err = loadstring(src, "SaveLib")
+    if not fn then
+        return nil, "loadstring gagal: " .. tostring(err)
+    end
+    local okRun, lib = pcall(fn)
+    if not okRun then
+        return nil, "library error: " .. tostring(lib)
+    end
+    local mt = (type(lib) == "table") and getmetatable(lib) or nil
+    if type(lib) ~= "function" and not (type(mt) == "table" and mt.__call) then
+        return nil, "library tidak mengembalikan fungsi"
+    end
+    return lib
+end
+
 local function runPlace(modeName)
     if STATE.running then return end
     if not hasWrite then
@@ -1754,12 +1836,12 @@ local function runPlace(modeName)
     task.spawn(function()
         local pulse
         local ok, res = pcall(function()
-            setStatus("Mengunduh library FYSavemap...", C.text, 0.1)
-            local src = game:HttpGet(CFG.FYUrl, true)
-            local fn, err = loadstring(src, "FYSavemap")
-            if not fn then error("loadstring gagal: " .. tostring(err)) end
-            local lib = fn()
-            if type(lib) ~= "function" then error("library tidak mengembalikan fungsi") end
+            local url = STATE.fyUrl
+            if type(url) ~= "string" or url == "" then url = CFG.FYUrl end
+
+            setStatus("Mengunduh library: " .. url, C.text, 0.1)
+            local lib, err = loadLibrary(url)
+            if not lib then error(err) end
 
             local name = ensureDir() .. sanitizeFileName(NameBox.Text)
             setStatus("Menyimpan mode " .. string.upper(modeName) .. "... (library tidak melaporkan progres)", C.text, 0.15)
@@ -1773,6 +1855,7 @@ local function runPlace(modeName)
             lib({
                 mode = modeName,
                 noscripts = STATE.fy_noscripts,
+                Decompile = not STATE.fy_noscripts,
                 scriptcache = STATE.fy_cache,
                 SaveBytecode = STATE.fy_bytecode,
                 IgnoreDefaultProperties = STATE.fy_defaults,
@@ -1799,7 +1882,7 @@ local function runPlace(modeName)
 end
 
 --// Tombol aksi
-StartBtn.MouseButton1Click:Connect(function()
+ExtractBtn.MouseButton1Click:Connect(function()
     if STATE.running then return end
     if STATE.mode == "map" then
         runExtract()
@@ -1811,18 +1894,12 @@ DumpBtn.MouseButton1Click:Connect(runDump)
 StopBtn.MouseButton1Click:Connect(function()
     if not STATE.running then return end
     if STATE.job == "place" then
-        setStatus("Library FYSavemap tidak bisa dihentikan, tunggu sampai selesai.", C.warn)
+        setStatus("Library PLACE tidak bisa dihentikan, tunggu sampai selesai.", C.warn)
     else
         STATE.cancel = true
         setStatus("Menghentikan proses...", C.warn)
     end
 end)
 
-if hasWrite then
-    setStatus("Siap · pilih mode lalu tekan START SAVING", C.text, 0)
-    StatusLbl.Text = "Status: Idle"
-else
-    setStatus("ERROR · Executor tidak mendukung writefile()", C.bad, 0)
-end
-
+refreshMode()
 task.defer(populateTargetList)
