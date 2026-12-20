@@ -1,5 +1,5 @@
 --// HIROxALEX // RBXM EXTRACTOR + PLACE SAVER (STUDIO LITE / DELTA MOBILE)
---// Engine sendiri (.rbxm/.rbxmx) + mode PLACE (.rbxlx via library) + Dump Script + Panel resizable + Animasi
+--// Engine sendiri (.rbxm/.rbxmx) + mode PLACE (.rbxlx via saveinstance bawaan executor / library opsional) + Dump Script + Panel resizable + Animasi
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -19,7 +19,6 @@ local CFG = {
     BaseH = 312,
     MinScale = 0.35,
     MaxScale = 1.3,
-    FYUrl = "https://raw.githubusercontent.com/luau/UniversalSynSaveInstance/main/saveinstance.luau",
 }
 
 local hasWrite = type(writefile) == "function"
@@ -48,7 +47,7 @@ local STATE = {
     fy_bytecode = false,
     fy_defaults = true,
     fy_safe = false,
-    fyUrl = CFG.FYUrl,
+    fyUrl = "", -- kosong = pakai saveinstance bawaan executor
 }
 
 local SKIP_CLASSES = { Camera = true, Terrain = true, TouchTransmitter = true }
@@ -1231,7 +1230,7 @@ makeToggleCard(1, 4, "BYTECODE", "Simpan bytecode script (PLACE)", "fy_bytecode"
 makeToggleCard(0, 5, "IGNORE DEFAULT", "Lewati properti default (PLACE)", "fy_defaults")
 makeToggleCard(1, 5, "SAFE MODE", "Kick dulu sebelum save (PLACE)", "fy_safe")
 
--- Kartu URL library (mode PLACE)
+-- Kartu URL library (opsional, mode PLACE)
 do
     local card = mk("Frame", {
         Size = UDim2.new(0, 384, 0, 52), Position = UDim2.new(0, 0, 0, 6 * 58),
@@ -1240,12 +1239,12 @@ do
     corner(card, 12); stroke(card)
     label(card, {
         Size = UDim2.new(1, -24, 0, 14), Position = UDim2.new(0, 12, 0, 6),
-        Text = "URL LIBRARY (mode PLACE)", Font = Enum.Font.GothamBold, TextSize = 10,
+        Text = "URL LIBRARY (opsional, mode PLACE)", Font = Enum.Font.GothamBold, TextSize = 10,
     })
     local urlBox = mk("TextBox", {
         Size = UDim2.new(1, -24, 0, 24), Position = UDim2.new(0, 12, 0, 24),
         BackgroundColor3 = C.card2, BorderSizePixel = 0, Text = STATE.fyUrl,
-        PlaceholderText = "https://raw.githubusercontent.com/...", PlaceholderColor3 = C.sub,
+        PlaceholderText = "kosong = pakai saveinstance bawaan executor", PlaceholderColor3 = C.sub,
         TextColor3 = C.text, Font = Enum.Font.Code, TextSize = 9,
         TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false,
         TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1254,7 +1253,6 @@ do
     mk("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, urlBox)
     urlBox.FocusLost:Connect(function()
         local t = string.gsub(urlBox.Text or "", "%s+", "")
-        if t == "" then t = CFG.FYUrl end
         STATE.fyUrl = t
         urlBox.Text = t
     end)
@@ -1801,7 +1799,9 @@ local function runExtract()
     end)
 end
 
---// SAVE PLACE (.rbxlx) - lewat library saveinstance pihak ketiga
+--// SAVE PLACE (.rbxlx)
+--// Default: saveinstance bawaan executor (tanpa kode luar).
+--// Kalau kolom URL di Opsi diisi: unduh library dari URL itu.
 local function loadLibrary(url)
     local okGet, src = pcall(function() return game:HttpGet(url, true) end)
     if not okGet then
@@ -1825,6 +1825,12 @@ local function loadLibrary(url)
     return lib
 end
 
+local function getNativeSaveInstance()
+    if type(saveinstance) == "function" then return saveinstance end
+    if type(syn) == "table" and type(syn.saveinstance) == "function" then return syn.saveinstance end
+    return nil
+end
+
 local function runPlace(modeName)
     if STATE.running then return end
     if not hasWrite then
@@ -1837,14 +1843,26 @@ local function runPlace(modeName)
         local pulse
         local ok, res = pcall(function()
             local url = STATE.fyUrl
-            if type(url) ~= "string" or url == "" then url = CFG.FYUrl end
+            local useLib = (type(url) == "string" and url ~= "")
+            local fn
 
-            setStatus("Mengunduh library: " .. url, C.text, 0.1)
-            local lib, err = loadLibrary(url)
-            if not lib then error(err) end
+            if useLib then
+                setStatus("Mengunduh library: " .. url, C.text, 0.1)
+                local lib, err = loadLibrary(url)
+                if not lib then error(err, 0) end
+                fn = lib
+            else
+                fn = getNativeSaveInstance()
+                if not fn then
+                    error("Executor-mu tidak punya fungsi saveinstance bawaan. Isi URL library di tab Opsi, atau pakai mode MAP.", 0)
+                end
+            end
 
             local name = ensureDir() .. sanitizeFileName(NameBox.Text)
-            setStatus("Menyimpan mode " .. string.upper(modeName) .. "... (library tidak melaporkan progres)", C.text, 0.15)
+            setStatus(
+                "Menyimpan mode " .. string.upper(modeName) .. (useLib and " via library" or " via saveinstance bawaan") .. "... (tidak ada progres)",
+                C.text, 0.15
+            )
             pulse = TweenService:Create(
                 ProgFill,
                 TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
@@ -1852,7 +1870,7 @@ local function runPlace(modeName)
             )
             pulse:Play()
 
-            lib({
+            local opts = {
                 mode = modeName,
                 noscripts = STATE.fy_noscripts,
                 Decompile = not STATE.fy_noscripts,
@@ -1862,13 +1880,29 @@ local function runPlace(modeName)
                 SafeMode = STATE.fy_safe,
                 ShowStatus = false,
                 FilePath = name,
+                FileName = name,
                 AvoidFileOverwrite = true,
                 AlternativeWritefile = true,
                 ReadMe = true,
                 AntiIdle = true,
                 timeout = 15,
-            })
-            return "SELESAI · " .. name .. ".rbxlx (jika nama sudah ada, ditambah (1))"
+            }
+
+            local okRun, errRun = pcall(fn, opts)
+            if not okRun and not useLib then
+                -- beberapa executor memakai bentuk saveinstance(game, opsi)
+                local okRun2 = pcall(fn, game, opts)
+                if not okRun2 then
+                    error("saveinstance gagal: " .. tostring(errRun), 0)
+                end
+            elseif not okRun then
+                error("library gagal: " .. tostring(errRun), 0)
+            end
+
+            if useLib then
+                return "SELESAI · " .. name .. ".rbxlx (jika nama sudah ada, ditambah (1))"
+            end
+            return "SELESAI · perintah save selesai. Cek folder workspace executor (nama file bisa berbeda)."
         end)
         if pulse then pulse:Cancel() end
 
@@ -1894,7 +1928,7 @@ DumpBtn.MouseButton1Click:Connect(runDump)
 StopBtn.MouseButton1Click:Connect(function()
     if not STATE.running then return end
     if STATE.job == "place" then
-        setStatus("Library PLACE tidak bisa dihentikan, tunggu sampai selesai.", C.warn)
+        setStatus("Mode PLACE tidak bisa dihentikan, tunggu sampai selesai.", C.warn)
     else
         STATE.cancel = true
         setStatus("Menghentikan proses...", C.warn)
